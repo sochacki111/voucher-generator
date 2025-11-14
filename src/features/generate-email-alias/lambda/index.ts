@@ -13,6 +13,8 @@ const puppeteer = isLocal
   ? require("puppeteer")
   : puppeteerCore;
 
+console.log('is local:', isLocal);
+
 const PROTON_EMAIL = process.env.PROTON_EMAIL!;
 const PROTON_PASSWORD = process.env.PROTON_PASSWORD!;
 const PROTON_LOGIN_URL =
@@ -55,33 +57,31 @@ const checkAndCloseModal = async (page: Page): Promise<void> => {
 
 export const createProtonAlias = async (): Promise<string> => {
   console.time("createProtonAlias");
-  let browser: Browser | null = null;
+  console.log("Launching browser...");
+
+  const launchOptions = isLocal
+    ? {
+        headless: false,
+        defaultViewport: { width: 1280, height: 720 },
+      }
+    : {
+        args: [
+          ...chromium.args,
+          '--disable-gpu',
+          '--disable-dev-shm-usage',
+          '--disable-setuid-sandbox',
+          '--no-sandbox',
+          '--single-process',
+          '--no-zygote'
+        ],
+        defaultViewport: { width: 1280, height: 720 },
+        executablePath: await chromium.executablePath(),
+        headless: true,
+      };
+
+  const browser = await puppeteer.launch(launchOptions);
 
   try {
-    console.log("Launching browser...");
-
-    const launchOptions = isLocal
-      ? {
-          headless: false,
-          defaultViewport: { width: 1280, height: 720 },
-        }
-      : {
-          args: [
-            ...chromium.args,
-            '--disable-gpu',
-            '--disable-dev-shm-usage',
-            '--disable-setuid-sandbox',
-            '--no-sandbox',
-            '--single-process',
-            '--no-zygote'
-          ],
-          defaultViewport: { width: 1280, height: 720 },
-          executablePath: await chromium.executablePath(),
-          headless: true,
-        };
-
-    browser = await puppeteer.launch(launchOptions);
-
     const page: Page = await browser.newPage();
 
     console.log("Navigating to Proton Pass login...");
@@ -230,7 +230,7 @@ export const createProtonAlias = async (): Promise<string> => {
     }
     throw error;
   } finally {
-    if (!isLocal && browser) {
+    if (!isLocal) {
       await browser.close();
       console.log("Browser closed");
     }
