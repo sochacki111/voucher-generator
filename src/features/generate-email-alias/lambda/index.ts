@@ -54,6 +54,7 @@ const checkAndCloseModal = async (page: Page): Promise<void> => {
 };
 
 export const createProtonAlias = async (): Promise<string> => {
+  console.time("createProtonAlias");
   let browser: Browser | null = null;
 
   try {
@@ -88,9 +89,6 @@ export const createProtonAlias = async (): Promise<string> => {
       waitUntil: "networkidle2",
       timeout: 120000,
     });
-
-    // Give React/SPA time to initialize
-    await new Promise(resolve => setTimeout(resolve, 3000));
 
     console.log("Checking if login is required...");
 
@@ -137,10 +135,6 @@ export const createProtonAlias = async (): Promise<string> => {
         timeout: 120000,
       });
 
-      // Give SPA time to load
-      console.log('Waiting for SPA to load...');
-      await new Promise(resolve => setTimeout(resolve, 7000));
-
       const urlAfterLogin = page.url();
       console.log("URL after navigation to form:", urlAfterLogin);
     }
@@ -150,29 +144,22 @@ export const createProtonAlias = async (): Promise<string> => {
     // Check for modals after login
     await checkAndCloseModal(page);
 
-    // Wait for form to re-render after modal closes
-    await new Promise(resolve => setTimeout(resolve, 3000));
-
-    // Use more unique selector
+    // Use more unique selector - wait for it to be visible and enabled
     const inputSelector = 'input[name="name"][placeholder="Untitled"]';
+    console.log("Waiting for input field...");
     await page.waitForSelector(inputSelector, {
       timeout: 30000,
       visible: true,
     });
 
-    console.log("Input field found, waiting for it to become interactive...");
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
     const randomTitle = generateRandomTitle();
     console.log(`Generated random title: ${randomTitle}`);
 
-    // Use page.type() which triggers proper React events
+    // Use page.type() which triggers proper React events and waits for input to be ready
     console.log("Typing title into input field...");
     await page.type(inputSelector, randomTitle, { delay: 100 });
 
-    console.log("Title typed, verifying...");
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
+    // Verify immediately - no need to wait
     const inputValue = await page.$eval(
       inputSelector,
       (el: HTMLInputElement) => el.value
@@ -184,7 +171,7 @@ export const createProtonAlias = async (): Promise<string> => {
       throw new Error(`Input verification failed. Expected: ${randomTitle}, Got: ${inputValue}`);
     }
 
-    console.log("Title typed and verified successfully");
+    console.log("Title verified successfully");
 
     console.log("Clicking 'Create alias' button...");
 
@@ -233,9 +220,11 @@ export const createProtonAlias = async (): Promise<string> => {
     }
 
     console.log(`Successfully created alias: ${alias}`);
+    console.timeEnd("createProtonAlias");
     return alias;
   } catch (error) {
     console.error("Error creating Proton alias:", error);
+    console.timeEnd("createProtonAlias");
     if (isLocal) {
       console.log("Browser left open for debugging (LOCAL_TEST=true)");
     }
