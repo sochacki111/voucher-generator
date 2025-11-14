@@ -7,7 +7,8 @@
     "build": "tsc",
     "package": "npm run build && rm -f lambda-deployment.zip && zip -r lambda-deployment.zip dist node_modules package.json package-lock.json",
     "deploy": "npm run package && cd infra && terraform apply -auto-approve",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:local": "dotenv -- tsx src/test-local.ts"
   },
   "repository": {
     "type": "git",
@@ -28,11 +29,15 @@
     "eslint": "^9.36.0",
     "globals": "^16.4.0",
     "jiti": "^2.6.1",
+    "puppeteer": "^23.11.1",
+    "tsx": "^4.19.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.45.0"
   },
   "dependencies": {
+    "@sparticuz/chromium": "^138.0.1",
     "@types/aws-lambda": "^8.10.155",
-    "axios": "^1.12.2"
+    "axios": "^1.12.2",
+    "puppeteer-core": "^23.11.1"
   }
 }

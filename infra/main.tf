@@ -24,8 +24,14 @@ variable "project_name" {
   default     = "voucher-generator"
 }
 
-variable "ADDY_API_KEY" {
-  description = "Addy.io API Key for email aliases"
+variable "PROTON_EMAIL" {
+  description = "Proton Pass email for authentication"
+  type        = string
+  sensitive   = true
+}
+
+variable "PROTON_PASSWORD" {
+  description = "Proton Pass password for authentication"
   type        = string
   sensitive   = true
 }
@@ -41,15 +47,31 @@ variable "AUCHAN_API_KEY" {
   sensitive   = true
 }
 
-variable "BASE_URL" {
-  description = "Base Url for Addy.io API"
-  type        = string
-  default     = "https://app.addy.io/api/v1"
+# S3 Bucket dla Lambda deployment packages
+resource "aws_s3_bucket" "lambda_deployments" {
+  bucket = "${var.project_name}-lambda-deployments"
+}
+
+# S3 Bucket versioning
+resource "aws_s3_bucket_versioning" "lambda_deployments" {
+  bucket = aws_s3_bucket.lambda_deployments.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
 }
 
 # ZIP z kodem Lambda (musi być wcześniej przygotowany przez npm run package)
 data "local_file" "lambda_zip" {
   filename = "../lambda-deployment.zip"
+}
+
+# Upload ZIP to S3
+resource "aws_s3_object" "lambda_zip" {
+  bucket = aws_s3_bucket.lambda_deployments.id
+  key    = "lambda-deployment-${filemd5(data.local_file.lambda_zip.filename)}.zip"
+  source = data.local_file.lambda_zip.filename
+  etag   = filemd5(data.local_file.lambda_zip.filename)
 }
 
 # IAM Role dla Lambda
@@ -83,34 +105,36 @@ resource "aws_api_gateway_api_key" "api_key" {
   enabled     = true
 }
 
-# Generate Email Alias Lambda Function
+# Generate Email Alias Lambda Function (Proton Pass)
 resource "aws_lambda_function" "generate_email_alias" {
-  filename         = data.local_file.lambda_zip.filename
+  s3_bucket        = aws_s3_bucket.lambda_deployments.id
+  s3_key           = aws_s3_object.lambda_zip.key
   function_name    = "${var.project_name}-generate-email-alias"
   role             = aws_iam_role.lambda_role.arn
   handler          = "dist/generate-email-alias/lambda/index.handler"
-  runtime          = "nodejs18.x"
-  timeout          = 30
-  memory_size      = 256
+  runtime          = "nodejs22.x"
+  timeout          = 90
+  memory_size      = 1769
 
   source_code_hash = filebase64sha256(data.local_file.lambda_zip.filename)
 
   environment {
     variables = {
       NODE_ENV = "production"
-      ADDY_API_KEY = var.ADDY_API_KEY
-      BASE_URL = var.BASE_URL
+      PROTON_EMAIL = var.PROTON_EMAIL
+      PROTON_PASSWORD = var.PROTON_PASSWORD
     }
   }
 }
 
 # Subscribe Auchan Newsletter Lambda Function
 resource "aws_lambda_function" "subscribe_auchan_newsletter" {
-  filename         = data.local_file.lambda_zip.filename
+  s3_bucket        = aws_s3_bucket.lambda_deployments.id
+  s3_key           = aws_s3_object.lambda_zip.key
   function_name    = "${var.project_name}-subscribe-auchan-newsletter"
   role             = aws_iam_role.lambda_role.arn
   handler          = "dist/subscribe-auchan-newsletter/lambda/index.handler"
-  runtime          = "nodejs18.x"
+  runtime          = "nodejs22.x"
   timeout          = 30
   memory_size      = 256
 
